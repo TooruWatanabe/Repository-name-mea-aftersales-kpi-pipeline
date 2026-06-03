@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Isuzu Aftersales Data Pipeline</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.x/dist/tabler-icons.min.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --color-bg-primary: #ffffff;
+    --color-bg-secondary: #f5f4f0;
+    --color-text-primary: #1a1a18;
+    --color-text-secondary: #5f5e5a;
+    --color-text-tertiary: #888780;
+    --color-border-tertiary: rgba(0,0,0,0.12);
+    --color-border-secondary: rgba(0,0,0,0.22);
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --font-sans: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-bg-primary: #1e1e1c;
+      --color-bg-secondary: #2a2a28;
+      --color-text-primary: #e8e6dc;
+      --color-text-secondary: #a8a69e;
+      --color-text-tertiary: #6e6c66;
+      --color-border-tertiary: rgba(255,255,255,0.10);
+      --color-border-secondary: rgba(255,255,255,0.20);
+    }
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 40px 20px;
+  }
+
+  .pipeline {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 520px;
+    gap: 0;
+  }
+
+  /* ===== Section label ===== */
+  .section-label {
+    font-size: 11px;
+    color: var(--color-text-tertiary);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+
+  /* ===== Excel source cards ===== */
+  .excel-row {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .excel-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 16px 14px;
+    background: var(--color-bg-primary);
+    border: 0.5px solid var(--color-border-tertiary);
+    border-radius: var(--radius-md);
+    cursor: default;
+    min-width: 108px;
+    transition: border-color .18s;
+  }
+  .excel-card:hover { border-color: var(--color-border-secondary); }
+
+  .flag { font-size: 24px; line-height: 1; }
+
+  .file-icon {
+    width: 36px; height: 44px;
+    position: relative;
+  }
+  .file-body {
+    width: 100%; height: 100%;
+    background: #1D6F42;
+    border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 600; color: #fff;
+    letter-spacing: 0.5px;
+    position: relative;
+    overflow: hidden;
+  }
+  .file-body::before {
+    content: '';
+    position: absolute;
+    top: 0; right: 0;
+    width: 10px; height: 10px;
+    background: #145233;
+    clip-path: polygon(0 0, 100% 100%, 100% 0);
+  }
+  @media (prefers-color-scheme: dark) {
+    .file-body { background: #1A5A32; }
+    .file-body::before { background: #0F3A20; }
+  }
+
+  .country-name { font-size: 12px; font-weight: 500; color: var(--color-text-primary); }
+  .excel-label { font-size: 11px; color: var(--color-text-secondary); }
+
+  /* ===== Arrow ===== */
+  .arrow-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 4px 0;
+  }
+  .arrow-line {
+    width: 2px;
+    background: var(--color-border-secondary);
+  }
+  .arrow-head {
+    width: 0; height: 0;
+    border-left: 7px solid transparent;
+    border-right: 7px solid transparent;
+    border-top: 10px solid var(--color-border-secondary);
+  }
+  .arrow-label {
+    font-size: 11px;
+    color: var(--color-text-tertiary);
+    margin: 3px 0;
+    font-style: italic;
+  }
+
+  /* ===== Step boxes ===== */
+  .step-box {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 20px;
+    border-radius: var(--radius-lg);
+    border: 0.5px solid;
+    width: 100%;
+    cursor: default;
+  }
+  .step-icon {
+    font-size: 26px;
+    flex-shrink: 0;
+  }
+  .step-text { flex: 1; }
+  .step-title { font-size: 14px; font-weight: 500; line-height: 1.3; }
+  .step-sub   { font-size: 12px; margin-top: 3px; line-height: 1.5; }
+
+  /* Color themes */
+  .box-python  { background: #EEF4FF; border-color: #B8CEFB; color: #1A3A7A; }
+  .box-python  .step-sub { color: #3B5FAA; }
+  .box-wide    { background: #FFF8EC; border-color: #F5CF8A; color: #5C3A00; }
+  .box-wide    .step-sub { color: #8A5800; }
+  .box-long    { background: #EAF7F0; border-color: #8ED6B0; color: #114D2C; }
+  .box-long    .step-sub { color: #1C7A48; }
+  .box-dataset { background: #F5EEFF; border-color: #C8A7F5; color: #3A1270; }
+  .box-dataset .step-sub { color: #5E25A8; }
+  .box-tableau { background: #EAF3FB; border-color: #8EC8F5; color: #0C3060; }
+  .box-tableau .step-sub { color: #1762A8; }
+  .box-dealer  { background: #FFF0F0; border-color: #F5A8A8; color: #5C1010; }
+  .box-dealer  .step-sub { color: #A02020; }
+
+  @media (prefers-color-scheme: dark) {
+    .box-python  { background: #1A2840; border-color: #2E4A8A; color: #A8C4F5; }
+    .box-python  .step-sub { color: #7099DC; }
+    .box-wide    { background: #2E2000; border-color: #7A5200; color: #F5C86A; }
+    .box-wide    .step-sub { color: #C0940A; }
+    .box-long    { background: #0A2E1A; border-color: #1A6840; color: #6ADCA0; }
+    .box-long    .step-sub { color: #2AAA65; }
+    .box-dataset { background: #1E0A3A; border-color: #6030A8; color: #C8A0F5; }
+    .box-dataset .step-sub { color: #9060D8; }
+    .box-tableau { background: #0A1E38; border-color: #205088; color: #80C0F5; }
+    .box-tableau .step-sub { color: #4090D0; }
+    .box-dealer  { background: #2E0A0A; border-color: #882020; color: #F59090; }
+    .box-dealer  .step-sub { color: #C04040; }
+  }
+
+  /* ===== Final scene ===== */
+  .dealer-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+  }
+  .dealer-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .scene-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 4px;
+  }
+  .person-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--color-text-secondary);
+    text-align: center;
+    min-width: 64px;
+  }
+  .avatar {
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 500;
+  }
+  .avatar-toru   { background: #D0E8FF; color: #0C3060; }
+  .avatar-dealer { background: #FFE0D0; color: #5C2010; }
+  @media (prefers-color-scheme: dark) {
+    .avatar-toru   { background: #0C3060; color: #A0C8F5; }
+    .avatar-dealer { background: #4A1800; color: #F5A080; }
+  }
+
+  .screen-mini {
+    width: 86px; height: 56px;
+    border-radius: 4px;
+    border: 1.5px solid var(--color-border-secondary);
+    background: var(--color-bg-secondary);
+    display: flex; align-items: flex-end; justify-content: center;
+    position: relative;
+    overflow: hidden;
+    padding-bottom: 6px;
+    gap: 4px;
+  }
+  .screen-label {
+    position: absolute;
+    top: 4px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 8px;
+    color: var(--color-text-tertiary);
+    white-space: nowrap;
+  }
+  .chart-bar {
+    width: 10px;
+    border-radius: 2px 2px 0 0;
+    opacity: 0.75;
+  }
+
+  .dealer-step {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 16px 20px;
+  }
+
+  /* ===== Merge section (3 inputs → Tableau) ===== */
+  .merge-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    position: relative;
+  }
+  .merge-center-line {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  /* Row holding the two side boxes + SVG canvas */
+  .merge-canvas-wrap {
+    width: 100%;
+    position: relative;
+  }
+  .merge-canvas-wrap svg.merge-svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+  .merge-side-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    gap: 28px;
+    padding: 0 4px;
+  }
+  .side-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    border: 0.5px solid;
+    flex: 1;
+    max-width: 200px;
+    cursor: default;
+  }
+  .side-box .step-icon { font-size: 20px; flex-shrink: 0; margin-top: 1px; }
+  .side-box .step-title { font-size: 12px; font-weight: 500; line-height: 1.3; }
+  .side-box .step-sub   { font-size: 11px; margin-top: 3px; line-height: 1.5; }
+
+  .box-geo   { background: #FFF4E0; border-color: #F0C060; color: #5A3800; }
+  .box-geo   .step-sub { color: #8A5800; }
+  .box-sales { background: #F0FFF4; border-color: #70D090; color: #0A4020; }
+  .box-sales .step-sub { color: #1A7040; }
+
+  @media (prefers-color-scheme: dark) {
+    .box-geo   { background: #2E1E00; border-color: #8A5800; color: #F0C060; }
+    .box-geo   .step-sub { color: #C09030; }
+    .box-sales { background: #00200A; border-color: #1A6030; color: #60D080; }
+    .box-sales .step-sub { color: #30A060; }
+  }
+</style>
+</head>
+<body>
+<main class="pipeline">
+
+  <!-- Section: Data sources -->
+  <p class="section-label">データソース（現地駐在員より受領）</p>
+  <div class="excel-row">
+    <div class="excel-card">
+      <div class="flag">🇸🇦</div>
+      <div class="file-icon"><div class="file-body">xlsx</div></div>
+      <span class="country-name">Saudi</span>
+      <span class="excel-label">Saudi.xlsx</span>
+    </div>
+    <div class="excel-card">
+      <div class="flag">🇦🇪</div>
+      <div class="file-icon"><div class="file-body">xlsx</div></div>
+      <span class="country-name">UAE</span>
+      <span class="excel-label">UAE.xlsx</span>
+    </div>
+    <div class="excel-card">
+      <div class="flag">🇲🇦</div>
+      <div class="file-icon"><div class="file-body">xlsx</div></div>
+      <span class="country-name">Morocco</span>
+      <span class="excel-label">Morocco.xlsx</span>
+    </div>
+  </div>
+
+  <!-- Arrow -->
+  <div class="arrow-wrap">
+    <div class="arrow-line" style="height:24px"></div>
+    <div class="arrow-head"></div>
+  </div>
+
+  <!-- Step 1: Wide format source -->
+  <div class="step-box box-wide">
+    <i class="ti ti-table step-icon" aria-hidden="true"></i>
+    <div class="step-text">
+      <div class="step-title">Wide format source（横持ちデータ）</div>
+      <div class="step-sub">月・KPIが列方向に展開されたExcel形式</div>
+    </div>
+  </div>
+
+  <!-- Transform arrow -->
+  <div class="arrow-wrap">
+    <div class="arrow-line" style="height:14px"></div>
+    <span class="arrow-label">melt / unpivot</span>
+    <div class="arrow-line" style="height:8px"></div>
+    <div class="arrow-head"></div>
+  </div>
+
+  <!-- Step 2: Python ETL -->
+  <div class="step-box box-python">
+    <i class="ti ti-brand-python step-icon" aria-hidden="true"></i>
+    <div class="step-text">
+      <div class="step-title">Python ETL</div>
+      <div class="step-sub">pandas で読込・クレンジング・国別ファイルを結合</div>
+    </div>
+  </div>
+
+  <!-- Arrow -->
+  <div class="arrow-wrap">
+    <div class="arrow-line" style="height:24px"></div>
+    <div class="arrow-head"></div>
+  </div>
+
+  <!-- Step 3: Long format dataset -->
+  <div class="step-box box-long">
+    <i class="ti ti-layout-rows step-icon" aria-hidden="true"></i>
+    <div class="step-text">
+      <div class="step-title">Long format dataset（縦持ちデータ）</div>
+      <div class="step-sub">1行 = 1KPI × 1ヶ月 × 1国　標準化フォーマットで蓄積</div>
+    </div>
+  </div>
+
+  <!-- Merge section: 3 inputs → Tableau (pure SVG foreignObject layout) -->
+  <div class="merge-section">
+    <svg id="mergeSvg" xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml"
+         width="100%" viewBox="0 0 460 222" style="overflow:visible;display:block;max-width:520px">
+
+      <!-- ── 1. Long format → center vertical all the way down ── -->
+      <line x1="230" y1="0" x2="230" y2="186" stroke="var(--color-border-secondary)" stroke-width="2"/>
+
+      <!-- ── 2. geo box: no top arrow (independent source, just the box) ── -->
+      <foreignObject x="10" y="20" width="210" height="100">
+        <div xmlns="http://www.w3.org/1999/xhtml" class="side-box box-geo" style="height:100%;box-sizing:border-box;">
+          <i class="ti ti-map-2 step-icon" style="font-size:20px;flex-shrink:0;margin-top:2px;"></i>
+          <div class="step-text">
+            <div class="step-title">拠点データ</div>
+            <div class="step-sub">DLR lat / lon マスタ</div>
+          </div>
+        </div>
+      </foreignObject>
+
+      <!-- ── 3. sales box ── -->
+      <foreignObject x="240" y="20" width="210" height="100">
+        <div xmlns="http://www.w3.org/1999/xhtml" class="side-box box-sales" style="height:100%;box-sizing:border-box;">
+          <i class="ti ti-truck step-icon" style="font-size:20px;flex-shrink:0;margin-top:2px;"></i>
+          <div class="step-text">
+            <div class="step-title">販売台数データ</div>
+            <div class="step-sub">各国 UIO・販売実績</div>
+          </div>
+        </div>
+      </foreignObject>
+
+      <!-- ── 4. geo bottom → merge horizontal → center ── -->
+      <line x1="115" y1="120" x2="115" y2="186" stroke="var(--color-border-secondary)" stroke-width="2"/>
+      <line x1="115" y1="186" x2="230" y2="186" stroke="var(--color-border-secondary)" stroke-width="2"/>
+
+      <!-- ── 5. sales bottom → merge horizontal → center ── -->
+      <line x1="345" y1="120" x2="345" y2="186" stroke="var(--color-border-secondary)" stroke-width="2"/>
+      <line x1="345" y1="186" x2="230" y2="186" stroke="var(--color-border-secondary)" stroke-width="2"/>
+
+      <!-- ── 6. final vertical + arrowhead ── -->
+      <line x1="230" y1="186" x2="230" y2="208" stroke="var(--color-border-secondary)" stroke-width="2"/>
+      <polygon points="230,220 222,208 238,208" fill="var(--color-border-secondary)"/>
+    </svg>
+  </div><!-- end merge-section -->
+
+  <!-- Step 4: Tableau -->
+  <div class="step-box box-tableau">
+    <i class="ti ti-chart-bar step-icon" aria-hidden="true"></i>
+    <div class="step-text">
+      <div class="step-title">Tableau ダッシュボード</div>
+      <div class="step-sub">パーツ売上・PA率・地図 (lat/lon)・UIO比較などを可視化</div>
+    </div>
+  </div>
+
+  <!-- Arrow -->
+  <div class="arrow-wrap">
+    <div class="arrow-line" style="height:24px"></div>
+    <div class="arrow-head"></div>
+  </div>
+
+  <!-- Step 5: Morocco discussion -->
+  <p class="section-label" style="margin-top:4px; margin-bottom:10px">現地にて</p>
+  <div class="step-box box-dealer dealer-step">
+    <div class="dealer-header">
+      <i class="ti ti-map-pin step-icon" aria-hidden="true" style="font-size:22px"></i>
+      <div class="step-text">
+        <div class="step-title">現地ディストリビューター・ディーラーとの商談</div>
+        <div class="step-sub">ダッシュボードを画面共有しながらKPI改善策を議論</div>
+      </div>
+    </div>
+    <div class="scene-row">
+      <div class="person-block">
+        <div class="avatar avatar-toru">TW</div>
+        <span>Toru<br>Watanabe</span>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div class="screen-mini">
+          <span class="screen-label">Tableau</span>
+          <div class="chart-bar" style="height:20px;background:#2B7DD4;"></div>
+          <div class="chart-bar" style="height:30px;background:#E8593C;"></div>
+          <div class="chart-bar" style="height:16px;background:#1D9E75;"></div>
+          <div class="chart-bar" style="height:26px;background:#2B7DD4;"></div>
+        </div>
+        <span style="font-size:10px;color:var(--color-text-tertiary)">共有画面</span>
+      </div>
+      <div class="person-block">
+        <div class="avatar avatar-dealer">Di</div>
+        <span>Distributor<br>/ Dealer</span>
+      </div>
+    </div>
+  </div>
+
+</main>
+</body>
+</html>
